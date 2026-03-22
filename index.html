@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <title>Sistem de arbitraj cu barem pentru 8 Elemente</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: #f0f2f5; display: flex; flex-direction: column; min-height: 100vh; }
+        #menu { background: #2c3e50; color: white; padding: 10px; display: flex; flex-direction: column; gap: 5px; font-size: 11px; }
+        .menu-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; border-bottom: 1px solid #3e4f5f; padding: 5px; }
+        input { padding: 3px; border-radius: 3px; border: 1px solid #ccc; font-size: 11px; }
+        
+        #canvas-container { flex: 0 0 200px; display: flex; justify-content: center; align-items: center; background: #ddd; }
+        canvas { background: white; border: 1px solid #333; }
+
+        #barem-container { padding: 15px; background: white; flex-grow: 1; overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; min-width: 1600px; font-size: 11px; }
+        th, td { border: 1px solid #ccc; padding: 4px; text-align: center; }
+        th { background: #2c3e50; color: white; position: sticky; top: 0; }
+        
+        .el-header { background: #34495e; color: #ecf0f1; }
+        .pts-cell { font-weight: bold; color: #2980b9; background: #f0f7ff; width: 30px; }
+        .final-col { background: #27ae60 !important; color: white; font-weight: bold; font-size: 13px; width: 60px; }
+        .input-table { width: 40px; text-align: center; }
+        .input-name { width: 100px; font-weight: bold; text-align: center; }
+        tr:nth-child(even) { background-color: #f9f9f9; }
+    </style>
+</head>
+<body>
+
+<div id="menu">
+    <div class="menu-row">
+        <strong>CONFIGURAREA SALII:</strong> 
+        X <input type="number" id="salaX" value="800" style="width:60px"> 
+        Y <input type="number" id="salaY" value="200" style="width:60px">
+    </div>
+</div>
+
+<div id="canvas-container"><canvas id="gymCanvas"></canvas></div>
+
+<div id="barem-container">
+    <table id="tabelBarem">
+        <thead>
+            <tr id="headerRow1">
+                <th rowspan="2">Nume concurent</th>
+            </tr>
+            <tr id="headerRow2"></tr>
+        </thead>
+        <tbody id="tabelBody">
+            </tbody>
+    </table>
+</div>
+
+<script>
+    const NR_ELEMENTE = 8;
+    const NR_CONCURENTI = 7;
+
+    function createLayout() {
+        const h1 = document.getElementById('headerRow1');
+        const h2 = document.getElementById('headerRow2');
+        const tbody = document.getElementById('tabelBody');
+
+        // 1. cap tabel
+        for (let i = 1; i <= NR_ELEMENTE; i++) {
+            h1.insertAdjacentHTML('beforeend', `<th colspan="3" class="el-header">Element ${i}</th>`);
+            h2.insertAdjacentHTML('beforeend', `<th>Start</th><th>Stop</th><th>Pts</th>`);
+        }
+        h1.insertAdjacentHTML('beforeend', `<th rowspan="2">Timp total (cronometrat)</th><th rowspan="2" class="final-col">Punctaj final</th>`);
+
+        // 2. randuri concurenti
+        for (let c = 1; c <= NR_CONCURENTI; c++) {
+            let rowHTML = `<tr>`;
+            // coloana cu numele pentru concurenti
+            rowHTML += `<td><input type="text" id="c${c}_nume" value="C${c}" maxlength="20" class="input-name"></td>`;
+            
+            // coloanele cu elementele E1-E8
+            for (let e = 1; e <= NR_ELEMENTE; e++) {
+                rowHTML += `
+                    <td><input type="number" class="input-table" id="c${c}_e${e}S" value="0" oninput="calcBarem(${c})"></td>
+                    <td><input type="number" class="input-table" id="c${c}_e${e}F" value="0" oninput="calcBarem(${c})"></td>
+                    <td class="pts-cell" id="c${c}_e${e}P">0</td>
+                `;
+            }
+
+            // coloanele finale
+            rowHTML += `
+                <td style="background:#eee">
+                    <input type="number" id="c${c}_tTotal" value="0" oninput="calcBarem(${c})" style="width:65px; font-weight:bold;">
+                </td>
+                <td class="final-col" id="c${c}_final">0.00</td>
+            </tr>`;
+            
+            tbody.insertAdjacentHTML('beforeend', rowHTML);
+        }
+    }
+
+// Barem: secunde pentru fiecare element (timpul de referinta pentru 10 puncte)
+// se pierde 1 puncte pentru fiecare secunda de intarziere
+const BAREME = {
+    "E1": 3.0,
+    "E2": 5.0,
+    "E3": 3.0,
+    "E4": 3.0,
+    "E5": 15.0,
+    "E6": 5.0,
+    "E7": 1.0,
+    "E8": 20.0,
+    "TOTAL": 55.0 // referinta pentru timpul total cronometrat
+};
+
+function getPoints(time, tipElement) {
+    if (time <= 0) return 0;
+
+    // timpul de referinta din BAREME (toate cele 8 elemente + timpul total)
+    const timpReferinta = BAREME[tipElement] || 55.0;
+
+    if (time <= timpReferinta) {
+        return 10; // maximum de puncte dacă e sub sau egal cu baremul
+    } else {
+        // se calculeaza timpul care depaseste timpul de referinta din barem
+        let diferenta = time - timpReferinta;
+        
+        // regula pentru elemente: -1 punct la fiecare 1 secunda in plus
+        let penalizari = Math.ceil(diferenta / 1.0);
+        
+        let punctaj = 10 - penalizari;
+        return Math.max(0, punctaj); // daca se ajunge ca penalizarile sa fie mai mare de 10, atunci punctajul ar ajunge negativ .. si se va trece 0 in acest caz
+    }
+}
+
+function calcBarem(idConcurent) {
+    let sumaPuncteElemente = 0;
+
+    // calcularea punctelor pentru elemente
+    for (let e = 1; e <= NR_ELEMENTE; e++) {
+        const start = parseFloat(document.getElementById(`c${idConcurent}_e${e}S`).value) || 0;
+        const stop = parseFloat(document.getElementById(`c${idConcurent}_e${e}F`).value) || 0;
+        const durata = Math.max(0, stop - start);
+        
+        const tipE = "E" + e;
+        const puncteElement = getPoints(durata, tipE);
+        
+        document.getElementById(`c${idConcurent}_e${e}P`).innerText = puncteElement;
+        sumaPuncteElemente += puncteElement;
+    }
+
+    // calcularea punctajului pentru Timpul Total Cronometrat (manual)
+    const tTotalManual = parseFloat(document.getElementById(`c${idConcurent}_tTotal`).value) || 0;
+    const puncteTimpTotal = getPoints(tTotalManual, "TOTAL");
+    
+    // media aritmetica: (Suma E1..E8 + Puncte Timp Total) / 9
+    const mediaFinala = (sumaPuncteElemente + puncteTimpTotal) / (NR_ELEMENTE + 1);
+    
+    // se afiseaza rezultatul
+    document.getElementById(`c${idConcurent}_final`).innerText = mediaFinala.toFixed(2);
+}
+
+    window.onload = () => {
+        createLayout();
+        // se calculeaza baremul initial pentru toti concurentii
+        for(let i=1; i<=NR_CONCURENTI; i++) calcBarem(i);
+    };
+</script>
+</body>
+</html>
